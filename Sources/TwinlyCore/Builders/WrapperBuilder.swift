@@ -161,7 +161,8 @@ public final class WrapperBuilder {
             let data = try Data(contentsOf: plistURL)
             var plist = (try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]) ?? [:]
             plist["CFBundleIdentifier"] = bundleId
-            plist["CFBundleName"] = displayName
+            // Electron uses CFBundleName to find <name> Helper.app in Frameworks.
+            // Keep the internal name in sync with the cloned helpers; customize only the display name.
             plist["CFBundleDisplayName"] = displayName
             plist["CFBundleIconFile"] = "AppIcon"
             plist.removeValue(forKey: "CFBundleIconName")
