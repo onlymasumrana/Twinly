@@ -569,9 +569,14 @@ func runAllTests() {
         let mock = try createMockAppBundle(in: tempDir, name: "CloneMe", isElectron: true)
         let plistURL = mock.appendingPathComponent("Contents/Info.plist")
         var plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: plistURL), format: nil) as! [String: Any]
+        // Slack-like Electron builds resolve helpers using CFBundleName, which can
+        // differ from both the display name and the executable name.
+        plist["CFBundleName"] = "CloneMe Runtime"
         plist["CFBundleIconName"] = "AppIcon"
         plist["ElectronAsarIntegrity"] = ["x": "y"]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: plistURL)
+        let helperName = "CloneMe Runtime Helper"
+        _ = try createMockAppBundle(in: mock.appendingPathComponent("Contents/Frameworks"), name: helperName, isElectron: false)
         let analysis = try AppInspector.shared.inspect(appURL: mock)
         let apps = tempDir.appendingPathComponent("cloneApps")
         let data = tempDir.appendingPathComponent("cloneData")
@@ -585,6 +590,10 @@ func runAllTests() {
         let newPlist = try PropertyListSerialization.propertyList(from: Data(contentsOf: wrapper.appendingPathComponent("Contents/Info.plist")), format: nil) as! [String: Any]
         assertTrue(newPlist["CFBundleIconName"] == nil, "icon name removed")
         assertEqual(newPlist["CFBundleDisplayName"] as? String, "CloneMe (Work)")
+        assertEqual(newPlist["CFBundleName"] as? String, "CloneMe Runtime", "Electron's internal helper name must survive cloning")
+        let resolvedHelperName = "\(newPlist["CFBundleName"] as? String ?? "") Helper"
+        let resolvedHelper = wrapper.appendingPathComponent("Contents/Frameworks/\(resolvedHelperName).app/Contents/MacOS/\(resolvedHelperName)")
+        assertTrue(FileManager.default.isExecutableFile(atPath: resolvedHelper.path), "Electron must be able to resolve its cloned helper executable")
         assertEqual(newPlist["CFBundleIconFile"] as? String, "AppIcon")
         assertNotNil(newPlist["ElectronAsarIntegrity"], "original keys kept")
         assertEqual(newPlist["TwinlyProfileId"] as? String, profile.id.uuidString)
