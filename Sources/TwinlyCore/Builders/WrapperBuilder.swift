@@ -364,14 +364,30 @@ public final class WrapperBuilder {
             }
         }
 
+        // The renamed real executable still carries the vendor signature and team-bound entitlements,
+        // which macOS rejects inside a re-identified bundle. Re-sign it before sealing the bundle.
+        let macosDir = wrapperURL.appendingPathComponent("Contents/MacOS")
+        let renamedExecutables = ((try? fm.contentsOfDirectory(atPath: macosDir.path)) ?? [])
+            .filter { $0.hasSuffix(".twinly-orig") }
+            .map { macosDir.appendingPathComponent($0).path }
+
         if !entitlements.isEmpty,
            let data = try? PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0) {
             let entURL = fm.temporaryDirectory.appendingPathComponent("twinly-ent-\(UUID().uuidString).plist")
             defer { try? fm.removeItem(at: entURL) }
-            if (try? data.write(to: entURL)) != nil,
+            let wroteEntitlements = (try? data.write(to: entURL)) != nil
+            if wroteEntitlements {
+                for path in renamedExecutables {
+                    run("/usr/bin/codesign", ["--force", "--sign", "-", "--entitlements", entURL.path, path])
+                }
+            }
+            if wroteEntitlements,
                run("/usr/bin/codesign", ["--force", "--sign", "-", "--entitlements", entURL.path, wrapperURL.path]).status == 0 {
                 return
             }
+        }
+        for path in renamedExecutables {
+            run("/usr/bin/codesign", ["--force", "--sign", "-", path])
         }
         run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", wrapperURL.path])
     }
