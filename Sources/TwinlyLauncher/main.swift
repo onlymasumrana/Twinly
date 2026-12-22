@@ -17,7 +17,14 @@ func openTwinly() {
     }
 }
 
+/// Keeps the launcher itself out of the Dock. Never call this before execv: the real app inherits
+/// this process, and the Dock would keep treating it as an accessory without an icon.
+func becomeAccessory() {
+    NSApplication.shared.setActivationPolicy(.accessory)
+}
+
 func showAlert(title: String, message: String) {
+    becomeAccessory()
     NSApp.activate(ignoringOtherApps: true)
     let alert = NSAlert()
     alert.messageText = title
@@ -51,9 +58,6 @@ func locateConfigFile() -> URL? {
 }
 
 func main() {
-    let app = NSApplication.shared
-    app.setActivationPolicy(.accessory) // Do not steal focus permanently or stay in Dock
-
     guard let configURL = locateConfigFile() else {
         showAlert(
             title: "Can't Open This Profile",
@@ -146,6 +150,8 @@ func main() {
         showAlert(title: "Couldn't Open “\(originalAppURL.deletingPathExtension().lastPathComponent)”", message: err)
         exit(1)
     }
+
+    becomeAccessory()
 
     // Attempt launch using NSWorkspace.OpenConfiguration
     let openConfig = NSWorkspace.OpenConfiguration()

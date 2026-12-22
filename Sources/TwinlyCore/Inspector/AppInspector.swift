@@ -134,16 +134,16 @@ public final class AppInspector {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
         process.arguments = ["-d", "--entitlements", ":-", appURL.path]
         process.standardOutput = pipe
-        process.standardError = pipe
+        process.standardError = FileHandle.nullDevice
 
         do {
             try process.run()
             process.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            if let output = String(data: data, encoding: .utf8) {
-                if output.contains("com.apple.security.app-sandbox") && output.contains("<true/>") {
-                    return true
-                }
+            // Read the actual value: the key can be present and set to false.
+            if let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
+               let entitlements = plist as? [String: Any] {
+                return entitlements["com.apple.security.app-sandbox"] as? Bool ?? false
             }
         } catch {
             return false
